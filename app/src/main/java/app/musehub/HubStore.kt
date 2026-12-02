@@ -21,7 +21,14 @@ class HubStore(context: Context) {
     }
 
     var baseUrl: String
-        get() = prefs.getString("base_url", "http://192.3.90.237:3000") ?: "http://192.3.90.237:3000"
+        get() {
+            val v = prefs.getString("base_url", "https://hub.akami.ccwu.cc") ?: "https://hub.akami.ccwu.cc"
+            // 旧版存的是明文地址，第一次读到就迁到 HTTPS，不用手动改。
+            return if (v == "http://192.3.90.237:3000") {
+                prefs.edit().putString("base_url", "https://hub.akami.ccwu.cc").apply()
+                "https://hub.akami.ccwu.cc"
+            } else v
+        }
         set(v) { prefs.edit().putString("base_url", v.trim()).apply() }
 
     var token: String
