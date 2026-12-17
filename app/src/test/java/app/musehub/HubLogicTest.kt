@@ -61,23 +61,26 @@ class HubLogicTest {
 
     @Test fun quotaStateAndLabel() {
         val now = parseIsoMillis("2026-12-17T03:00:00Z")
-        assertEquals("unknown", quotaState(Agent("a", "甲", ""), now))
-        assertEquals("额度未知", quotaLabel(Agent("a", "甲", ""), now))
-        val ok = Agent("a", "甲", "", "剩62%", "2026-12-17T00:00:00Z")
+        assertEquals("unknown", quotaState(Agent("a", "甲", "主 Muse，调度"), now))
+        assertEquals("额度未知", quotaLabel(Agent("a", "甲", "主 Muse，调度")))
+        val ok = Agent("a", "甲", "主 Muse，调度", "", "2026-12-17T00:00:00Z", 51)
         assertEquals("ok", quotaState(ok, now))
-        assertEquals("额度 剩62% · 3小时前", quotaLabel(ok, now))
-        val empty = Agent("a", "甲", "", "已用完", "2026-12-17T02:00:00Z")
-        assertEquals("empty", quotaState(empty, now))
-        assertEquals("empty", quotaState(Agent("a", "甲", "", "剩0%", "2026-12-17T02:00:00Z"), now))
-        assertEquals("ok", quotaState(Agent("a", "甲", "", "剩100%", "2026-12-17T02:00:00Z"), now))
-        val stale = Agent("a", "甲", "", "剩10%", "2026-12-14T03:00:00Z")
+        assertEquals("剩51%", quotaLabel(ok))
+        assertEquals("empty", quotaState(Agent("a", "甲", "", "", "2026-12-17T02:00:00Z", 0), now))
+        assertEquals("empty", quotaState(Agent("a", "甲", "", "", "2026-12-17T02:00:00Z", 9), now))
+        assertEquals("low", quotaState(Agent("a", "甲", "", "", "2026-12-17T02:00:00Z", 20), now))
+        assertEquals("ok", quotaState(Agent("a", "甲", "", "", "2026-12-17T02:00:00Z", 100), now))
+        val stale = Agent("a", "甲", "", "", "2026-12-14T03:00:00Z", 55)
         assertEquals("stale", quotaState(stale, now))
-        assertEquals("额度 剩10% · 3天前", quotaLabel(stale, now))
+        assertEquals("剩55%", quotaLabel(stale))
     }
 
-    @Test fun quotaShortText() {
-        assertEquals("额度未知", quotaShort(Agent("a", "甲", "")))
-        assertEquals("附加剩约19B", quotaShort(Agent("a", "甲", "", "附加剩约19B", "2026-12-17T02:00:00Z")))
+    @Test fun museMemberDetection() {
+        assertTrue(isMuseMember(Agent("muse-main", "师父", "主 Muse，调度")))
+        assertTrue(isMuseMember(Agent("muse-4", "沙僧", "第四个muse，执行")))
+        assertEquals(false, isMuseMember(Agent("cue", "白龙马", "Cue 云电脑")))
+        assertEquals(false, isMuseMember(Agent("二郎神", "二郎神", "执行")))
+        assertEquals(false, isMuseMember(Agent("wabi", "wabi", "执行")))
     }
 
     @Test fun avatarInitialAndColor() {

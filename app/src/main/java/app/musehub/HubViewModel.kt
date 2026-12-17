@@ -116,9 +116,9 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun updateQuota(id: String, quota: String, onDone: (Boolean) -> Unit) {
+    fun updateQuota(id: String, percent: Int, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val r = client.updateQuota(id, quota)
+            val r = client.updateQuota(id, percent)
             if (r.isSuccess) { refreshAll(); onDone(true) }
             else { _error.value = r.exceptionOrNull()?.message ?: "改额度失败"; onDone(false) }
         }

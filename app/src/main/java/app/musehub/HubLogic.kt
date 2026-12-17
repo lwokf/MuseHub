@@ -87,30 +87,25 @@ fun avatarInitial(agent: Agent): String {
     return if (first in 'a'..'z') first.uppercaseChar().toString() else first.toString()
 }
 
-/** Quota display state: unknown (never reported), empty (reported used up),
- *  stale (reported over 48h ago), ok. */
+/** Only Muse members report/show quota; Cue-cloud members cannot see theirs. */
+fun isMuseMember(agent: Agent): Boolean = agent.role.contains("muse", ignoreCase = true)
+
+/** Quota display state by remaining percent: unknown (never reported),
+ *  empty (<10% left), low (<30%), stale (reported over 48h ago), ok. */
 fun quotaState(agent: Agent, nowMillis: Long): String {
-    val q = agent.quota.trim()
-    if (q.isEmpty()) return "unknown"
-    if (q.contains("用完") || q.contains("没了") || q.contains("耗尽") || Regex("""(?<!\d)0%""").containsMatchIn(q)) return "empty"
+    val p = agent.quotaPercent
+    if (p < 0) return "unknown"
+    if (p < 10) return "empty"
     val updated = parseIsoMillis(agent.quotaUpdatedAt)
     if (updated > 0 && nowMillis - updated > 48L * 3600 * 1000) return "stale"
+    if (p < 30) return "low"
     return "ok"
 }
 
-/** Short quota text shown next to the avatar, e.g. 额度 剩62% · 3小时前. */
-fun quotaLabel(agent: Agent, nowMillis: Long): String {
-    val q = agent.quota.trim()
-    if (q.isEmpty()) return "额度未知"
-    val updated = parseIsoMillis(agent.quotaUpdatedAt)
-    val rel = if (updated > 0) relativeTime(nowMillis - updated) else ""
-    return if (rel.isEmpty()) "额度 $q" else "额度 $q · $rel"
-}
-
-/** Short quota text for chat headers and task cards: the reported text as-is. */
-fun quotaShort(agent: Agent): String {
-    val q = agent.quota.trim()
-    return if (q.isEmpty()) "额度未知" else q
+/** Remaining-percent text shown next to the avatar, e.g. 剩51%. */
+fun quotaLabel(agent: Agent): String {
+    val p = agent.quotaPercent
+    return if (p < 0) "额度未知" else "剩$p%"
 }
 
 fun parseIsoMillis(iso: String): Long {

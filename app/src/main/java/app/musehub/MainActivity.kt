@@ -128,8 +128,22 @@ fun AgentAvatar(agent: Agent, size: Int = 40) {
 
 fun quotaTextColor(agent: Agent): Color = when (quotaState(agent, System.currentTimeMillis())) {
     "empty" -> Err
+    "low" -> Warn
     "ok" -> Accent
     else -> TextSub
+}
+
+/** Remaining-quota bar + percent, shown for Muse members only. */
+@Composable
+fun QuotaBar(agent: Agent) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(64.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(CardBg2)) {
+            val frac = (agent.quotaPercent.coerceIn(0, 100)) / 100f
+            if (frac > 0f) Box(Modifier.fillMaxWidth(frac).height(6.dp).clip(RoundedCornerShape(3.dp)).background(quotaTextColor(agent)))
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(quotaLabel(agent), fontSize = 12.sp, color = quotaTextColor(agent))
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -449,8 +463,8 @@ fun ChatView(vm: HubViewModel, roomId: String, mode: String, recorder: VoiceReco
                     val sender = agents.firstOrNull { it.id == m.from }
                     if (sender != null) { AgentAvatar(sender, 18); Spacer(Modifier.width(4.dp)) }
                     Text(displayAgentName(agents, m.from), fontSize = 11.sp, color = TextSub)
-                    if (sender != null) {
-                        Text(" · ${quotaShort(sender)}", fontSize = 11.sp, color = quotaTextColor(sender), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (sender != null && isMuseMember(sender)) {
+                        Text(" · ${quotaLabel(sender)}", fontSize = 11.sp, color = quotaTextColor(sender))
                     }
                     Text(" · ${shortTime(m.createdAt)}", fontSize = 11.sp, color = TextSub)
                     if (m.source == "auto") {
@@ -681,7 +695,7 @@ fun TaskList(vm: HubViewModel, onOpen: (HubTask) -> Unit) {
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 DropdownMenuItem(text = { Text("全部", fontSize = 13.sp) }, onClick = { assigneeFilter = "全部"; expanded = false })
                 agents.forEach { a ->
-                    DropdownMenuItem(text = { Text("${a.name.ifBlank { a.id }} · ${quotaShort(a)}", fontSize = 13.sp, color = quotaTextColor(a)) }, onClick = { assigneeFilter = a.id; expanded = false })
+                    DropdownMenuItem(text = { Text(a.name.ifBlank { a.id } + if (isMuseMember(a)) " · ${quotaLabel(a)}" else "", fontSize = 13.sp, color = if (isMuseMember(a)) quotaTextColor(a) else TextMain) }, onClick = { assigneeFilter = a.id; expanded = false })
                 }
             }
         }
@@ -704,7 +718,7 @@ fun TaskList(vm: HubViewModel, onOpen: (HubTask) -> Unit) {
                         val owner = agents.firstOrNull { it.id == t.assignee }
                         if (owner != null) { AgentAvatar(owner, 16); Spacer(Modifier.width(4.dp)) }
                         Text(displayAgentName(agents, t.assignee), fontSize = 11.sp, color = TextSub)
-                        if (owner != null) Text(" · ${quotaShort(owner)}", fontSize = 11.sp, color = quotaTextColor(owner), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (owner != null && isMuseMember(owner)) Text(" · ${quotaLabel(owner)}", fontSize = 11.sp, color = quotaTextColor(owner))
                         if (!t.deadline.isNullOrBlank()) Text(" · 截止 ${t.deadline}", fontSize = 11.sp, color = TextSub)
                     }
                     if (t.description.isNotBlank()) Text(t.description, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -739,9 +753,9 @@ fun CreateTaskDialog(vm: HubViewModel, agents: List<Agent>, onClose: () -> Unit)
                 TextField(value = deadline, onValueChange = { deadline = it }, label = { Text("截止（可选）", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 val chosen = agents.firstOrNull { it.id == assignee }
                 Text(
-                    "派给：${chosen?.name?.ifBlank { chosen.id } ?: assignee}" + if (chosen != null) "（${quotaLabel(chosen, System.currentTimeMillis())}）" else "",
+                    "派给：${chosen?.name?.ifBlank { chosen.id } ?: assignee}" + if (chosen != null && isMuseMember(chosen)) "（${quotaLabel(chosen)}）" else "",
                     fontSize = 12.sp,
-                    color = if (chosen != null) quotaTextColor(chosen) else TextMain,
+                    color = if (chosen != null && isMuseMember(chosen)) quotaTextColor(chosen) else TextMain,
                     modifier = Modifier.padding(top = 8.dp)
                 )
                 Row { agents.forEach { a -> FilterChip(selected = assignee == a.id, onClick = { assignee = a.id }, label = { Text(a.name.ifBlank { a.id }, fontSize = 11.sp) }, modifier = Modifier.padding(end = 4.dp)) } }
@@ -951,7 +965,7 @@ fun ManageView(vm: HubViewModel) {
                         Text("${a.id} · ${a.role}", fontSize = 11.sp, color = TextSub)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(quotaLabel(a, System.currentTimeMillis()), fontSize = 12.sp, color = quotaTextColor(a))
+                        if (isMuseMember(a)) QuotaBar(a)
                         if (a.id == vm.store.agentId) Text("当前身份", fontSize = 11.sp, color = Accent)
                     }
                 }
@@ -1002,7 +1016,7 @@ fun ManageView(vm: HubViewModel) {
 fun RenameDialog(vm: HubViewModel, agent: Agent, onClose: () -> Unit) {
     var name by remember { mutableStateOf(agent.name) }
     var role by remember { mutableStateOf(agent.role) }
-    var quota by remember { mutableStateOf(agent.quota) }
+    var quota by remember { mutableStateOf(if (agent.quotaPercent >= 0) agent.quotaPercent.toString() else "") }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("改成员资料", fontSize = 16.sp) },
@@ -1011,16 +1025,19 @@ fun RenameDialog(vm: HubViewModel, agent: Agent, onClose: () -> Unit) {
                 Text("成员 id 是 ${agent.id}，改不了；改的是显示的名字、说明和剩余额度，Token、任务、房间都不受影响。", fontSize = 12.sp, color = TextSub)
                 TextField(value = name, onValueChange = { name = it }, label = { Text("显示名字", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 TextField(value = role, onValueChange = { role = it }, label = { Text("说明", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                TextField(value = quota, onValueChange = { quota = it }, label = { Text("剩余额度（如 剩62% / 充足 / 已用完）", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                Text("当前：${quotaLabel(agent, System.currentTimeMillis())}。成员自己上报的额度会被这里的修改覆盖。", fontSize = 11.sp, color = TextSub, modifier = Modifier.padding(top = 4.dp))
+                if (isMuseMember(agent)) {
+                    TextField(value = quota, onValueChange = { quota = it.filter { c -> c.isDigit() }.take(3) }, label = { Text("剩余百分比（0-100）", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                    Text("当前：${quotaLabel(agent)}。成员自己上报的额度会被这里的修改覆盖。", fontSize = 11.sp, color = TextSub, modifier = Modifier.padding(top = 4.dp))
+                }
             }
         },
         confirmButton = { Button(onClick = {
             if (name.isBlank()) { vm.setError("显示名字不能为空"); return@Button }
             vm.updateAgent(agent.id, name.trim(), role.trim()) { ok ->
                 if (!ok) return@updateAgent
-                if (quota.trim() != agent.quota) {
-                    vm.updateQuota(agent.id, quota.trim()) { qok -> if (qok) onClose() }
+                val pct = quota.trim().toIntOrNull()
+                if (isMuseMember(agent) && pct != null && pct in 0..100 && pct != agent.quotaPercent) {
+                    vm.updateQuota(agent.id, pct) { qok -> if (qok) onClose() }
                 } else onClose()
             }
         }) { Text("保存", fontSize = 13.sp) } },

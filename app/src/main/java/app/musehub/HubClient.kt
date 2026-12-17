@@ -9,7 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-data class Agent(val id: String, val name: String, val role: String, val quota: String = "", val quotaUpdatedAt: String = "")
+data class Agent(val id: String, val name: String, val role: String, val quota: String = "", val quotaUpdatedAt: String = "", val quotaPercent: Int = -1)
 data class Room(val id: String, val name: String, val type: String, val members: List<String>)
 data class HubMessage(val id: String, val seq: Long, val from: String, val roomId: String, val taskId: String?, val text: String, val createdAt: String, val replyTo: String? = null, val replyFrom: String? = null, val replyText: String? = null, val source: String? = null)
 data class HistoryEntry(val status: String, val by: String, val at: String, val reason: String)
@@ -65,7 +65,8 @@ class HubClient(var baseUrl: String, var token: String) {
 
     private fun parseAgent(o: JSONObject) = Agent(
         o.optString("id"), o.optString("name"), o.optString("role"),
-        o.optString("quota"), o.optString("quota_updated_at")
+        o.optString("quota"), o.optString("quota_updated_at"),
+        if (o.has("quota_percent") && !o.isNull("quota_percent")) o.optInt("quota_percent", -1) else -1
     )
     private fun parseRoom(o: JSONObject): Room {
         val members = mutableListOf<String>()
@@ -269,10 +270,10 @@ class HubClient(var baseUrl: String, var token: String) {
         } catch (e: Exception) { Result.failure(Exception("连不上 Hub：${e.message}")) }
     }
 
-    /** Set a member's remaining-quota text (self, owner or muse-main only on the server). */
-    suspend fun updateQuota(id: String, quota: String): Result<Agent> = withContext(Dispatchers.IO) {
+    /** Set a member's remaining-quota percent (self, owner or muse-main only on the server). */
+    suspend fun updateQuota(id: String, percent: Int): Result<Agent> = withContext(Dispatchers.IO) {
         try {
-            val body = JSONObject().put("quota", quota).toString()
+            val body = JSONObject().put("percent", percent).toString()
             val (code, text) = request("POST", "/api/agents/${URLEncoder.encode(id, "UTF-8")}/quota", body)
             ok(code, text) { parseAgent(it.getJSONObject("agent")) }
         } catch (e: Exception) { Result.failure(Exception("连不上 Hub：${e.message}")) }
