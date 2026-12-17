@@ -107,6 +107,12 @@ fun quotaLabel(agent: Agent, nowMillis: Long): String {
     return if (rel.isEmpty()) "额度 $q" else "额度 $q · $rel"
 }
 
+/** Short quota text for chat headers and task cards: the reported text as-is. */
+fun quotaShort(agent: Agent): String {
+    val q = agent.quota.trim()
+    return if (q.isEmpty()) "额度未知" else q
+}
+
 fun parseIsoMillis(iso: String): Long {
     if (iso.isBlank()) return 0
     return try {

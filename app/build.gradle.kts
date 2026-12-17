@@ -12,8 +12,8 @@ android {
         applicationId = "app.musehub"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.1.7"
+        versionCode = 9
+        versionName = "0.1.8"
         // material-icons-extended pulls in tens of thousands of icon methods;
         // the single-dex 64K limit is exceeded at dex-merge time without this.
         multiDexEnabled = true

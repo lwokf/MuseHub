@@ -446,8 +446,13 @@ fun ChatView(vm: HubViewModel, roomId: String, mode: String, recorder: VoiceReco
             val mine = m.from == myId
             Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    agents.firstOrNull { it.id == m.from }?.let { AgentAvatar(it, 18); Spacer(Modifier.width(4.dp)) }
-                    Text("${displayAgentName(agents, m.from)} · ${shortTime(m.createdAt)}", fontSize = 11.sp, color = TextSub)
+                    val sender = agents.firstOrNull { it.id == m.from }
+                    if (sender != null) { AgentAvatar(sender, 18); Spacer(Modifier.width(4.dp)) }
+                    Text(displayAgentName(agents, m.from), fontSize = 11.sp, color = TextSub)
+                    if (sender != null) {
+                        Text(" · ${quotaShort(sender)}", fontSize = 11.sp, color = quotaTextColor(sender), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    }
+                    Text(" · ${shortTime(m.createdAt)}", fontSize = 11.sp, color = TextSub)
                     if (m.source == "auto") {
                         Spacer(Modifier.width(4.dp))
                         Box(Modifier.border(1.dp, Accent, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) {
@@ -676,7 +681,7 @@ fun TaskList(vm: HubViewModel, onOpen: (HubTask) -> Unit) {
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 DropdownMenuItem(text = { Text("全部", fontSize = 13.sp) }, onClick = { assigneeFilter = "全部"; expanded = false })
                 agents.forEach { a ->
-                    DropdownMenuItem(text = { Text(a.id, fontSize = 13.sp) }, onClick = { assigneeFilter = a.id; expanded = false })
+                    DropdownMenuItem(text = { Text("${a.name.ifBlank { a.id }} · ${quotaShort(a)}", fontSize = 13.sp, color = quotaTextColor(a)) }, onClick = { assigneeFilter = a.id; expanded = false })
                 }
             }
         }
@@ -695,7 +700,13 @@ fun TaskList(vm: HubViewModel, onOpen: (HubTask) -> Unit) {
                         Text(t.title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(taskCategory(t.status), fontSize = 11.sp, color = statusColor(t.status))
                     }
-                    Text("${displayAgentName(agents, t.assignee)}${if (!t.deadline.isNullOrBlank()) " · 截止 ${t.deadline}" else ""}", fontSize = 11.sp, color = TextSub)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val owner = agents.firstOrNull { it.id == t.assignee }
+                        if (owner != null) { AgentAvatar(owner, 16); Spacer(Modifier.width(4.dp)) }
+                        Text(displayAgentName(agents, t.assignee), fontSize = 11.sp, color = TextSub)
+                        if (owner != null) Text(" · ${quotaShort(owner)}", fontSize = 11.sp, color = quotaTextColor(owner), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (!t.deadline.isNullOrBlank()) Text(" · 截止 ${t.deadline}", fontSize = 11.sp, color = TextSub)
+                    }
                     if (t.description.isNotBlank()) Text(t.description, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
