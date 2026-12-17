@@ -75,6 +75,11 @@ class HubLogicTest {
         assertEquals("额度 剩10% · 3天前", quotaLabel(stale, now))
     }
 
+    @Test fun quotaShortText() {
+        assertEquals("额度未知", quotaShort(Agent("a", "甲", "")))
+        assertEquals("附加剩约19B", quotaShort(Agent("a", "甲", "", "附加剩约19B", "2026-12-17T02:00:00Z")))
+    }
+
     @Test fun avatarInitialAndColor() {
         assertEquals("悟", avatarInitial(Agent("muse-2", "悟空", "")))
         assertEquals("W", avatarInitial(Agent("wabi", "wabi", "")))
