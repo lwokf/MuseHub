@@ -116,6 +116,14 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun updateQuota(id: String, quota: String, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val r = client.updateQuota(id, quota)
+            if (r.isSuccess) { refreshAll(); onDone(true) }
+            else { _error.value = r.exceptionOrNull()?.message ?: "改额度失败"; onDone(false) }
+        }
+    }
+
     fun createRoom(name: String, type: String, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
             val r = client.createRoom(name, type)

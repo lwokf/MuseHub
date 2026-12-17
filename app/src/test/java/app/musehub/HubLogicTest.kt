@@ -59,6 +59,28 @@ class HubLogicTest {
         assertEquals("8.4 MB", formatSize(8808038))
     }
 
+    @Test fun quotaStateAndLabel() {
+        val now = parseIsoMillis("2026-12-17T03:00:00Z")
+        assertEquals("unknown", quotaState(Agent("a", "甲", ""), now))
+        assertEquals("额度未知", quotaLabel(Agent("a", "甲", ""), now))
+        val ok = Agent("a", "甲", "", "剩62%", "2026-12-17T00:00:00Z")
+        assertEquals("ok", quotaState(ok, now))
+        assertEquals("额度 剩62% · 3小时前", quotaLabel(ok, now))
+        val empty = Agent("a", "甲", "", "已用完", "2026-12-17T02:00:00Z")
+        assertEquals("empty", quotaState(empty, now))
+        val stale = Agent("a", "甲", "", "剩10%", "2026-12-14T03:00:00Z")
+        assertEquals("stale", quotaState(stale, now))
+        assertEquals("额度 剩10% · 3天前", quotaLabel(stale, now))
+    }
+
+    @Test fun avatarInitialAndColor() {
+        assertEquals("悟", avatarInitial(Agent("muse-2", "悟空", "")))
+        assertEquals("W", avatarInitial(Agent("wabi", "wabi", "")))
+        assertEquals("二", avatarInitial(Agent("二郎神", "二郎神", "")))
+        assertEquals(avatarColorIndex("muse-2", 8), avatarColorIndex("muse-2", 8))
+        assertTrue(avatarColorIndex("wabi", 8) in 0..7)
+    }
+
     @Test fun photoFilenameShape() {
         val name = photoFilename()
         assertTrue(name.startsWith("photo-"))

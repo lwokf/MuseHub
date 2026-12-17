@@ -115,6 +115,23 @@ private val Divider = Color(0xFF334158)
 private val Warn = Color(0xFFF4A340)
 private val Err = Color(0xFFF05B67)
 
+private val AvatarPalette = listOf(Accent, Blue, Purple, Warn, Err, Color(0xFF2EC4B6), Color(0xFFF15BB5), Color(0xFF4CC9F0))
+
+/** Round initial-letter avatar; color is stable per agent id. */
+@Composable
+fun AgentAvatar(agent: Agent, size: Int = 40) {
+    val bg = AvatarPalette[avatarColorIndex(agent.id, AvatarPalette.size)]
+    Box(Modifier.size(size.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+        Text(avatarInitial(agent), fontSize = (size * 0.45f).sp, color = Color.White)
+    }
+}
+
+fun quotaTextColor(agent: Agent): Color = when (quotaState(agent, System.currentTimeMillis())) {
+    "empty" -> Err
+    "ok" -> Accent
+    else -> TextSub
+}
+
 class MainActivity : ComponentActivity() {
     private val vm: HubViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -429,6 +446,7 @@ fun ChatView(vm: HubViewModel, roomId: String, mode: String, recorder: VoiceReco
             val mine = m.from == myId
             Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    agents.firstOrNull { it.id == m.from }?.let { AgentAvatar(it, 18); Spacer(Modifier.width(4.dp)) }
                     Text("${displayAgentName(agents, m.from)} · ${shortTime(m.createdAt)}", fontSize = 11.sp, color = TextSub)
                     if (m.source == "auto") {
                         Spacer(Modifier.width(4.dp))
@@ -708,8 +726,14 @@ fun CreateTaskDialog(vm: HubViewModel, agents: List<Agent>, onClose: () -> Unit)
                 TextField(value = title, onValueChange = { title = it }, label = { Text("标题（必填）", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 TextField(value = desc, onValueChange = { desc = it }, label = { Text("说明", fontSize = 12.sp) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 TextField(value = deadline, onValueChange = { deadline = it }, label = { Text("截止（可选）", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                Text("派给：$assignee", fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                Row { agents.forEach { a -> FilterChip(selected = assignee == a.id, onClick = { assignee = a.id }, label = { Text(a.id, fontSize = 11.sp) }, modifier = Modifier.padding(end = 4.dp)) } }
+                val chosen = agents.firstOrNull { it.id == assignee }
+                Text(
+                    "派给：${chosen?.name?.ifBlank { chosen.id } ?: assignee}" + if (chosen != null) "（${quotaLabel(chosen, System.currentTimeMillis())}）" else "",
+                    fontSize = 12.sp,
+                    color = if (chosen != null) quotaTextColor(chosen) else TextMain,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Row { agents.forEach { a -> FilterChip(selected = assignee == a.id, onClick = { assignee = a.id }, label = { Text(a.name.ifBlank { a.id }, fontSize = 11.sp) }, modifier = Modifier.padding(end = 4.dp)) } }
             }
         },
         confirmButton = { Button(onClick = {
@@ -906,14 +930,19 @@ fun ManageView(vm: HubViewModel) {
                 Switch(checked = autoReply, onCheckedChange = { vm.setAutoReply(it) })
             }
             SectionTitle("成员")
-            Text("点成员可改显示名字和说明", fontSize = 11.sp, color = TextSub)
+            Text("点成员可改显示名字、说明和剩余额度", fontSize = 11.sp, color = TextSub)
             agents.forEach { a ->
                 Row(Modifier.fillMaxWidth().clickable { renameAgent = a }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AgentAvatar(a, 40)
+                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(a.name.ifBlank { a.id }, fontSize = 14.sp)
                         Text("${a.id} · ${a.role}", fontSize = 11.sp, color = TextSub)
                     }
-                    if (a.id == vm.store.agentId) Text("当前身份", fontSize = 11.sp, color = Accent)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(quotaLabel(a, System.currentTimeMillis()), fontSize = 12.sp, color = quotaTextColor(a))
+                        if (a.id == vm.store.agentId) Text("当前身份", fontSize = 11.sp, color = Accent)
+                    }
                 }
             }
             OutlinedButton(onClick = { showRegister = true }, modifier = Modifier.padding(vertical = 4.dp)) { Text("注册新 Agent（仅 owner）", fontSize = 13.sp) }
@@ -948,7 +977,7 @@ fun ManageView(vm: HubViewModel) {
                 Text("${shortTime(a.time)} ${a.agent} ${a.action} ${a.objectId}", fontSize = 12.sp)
             }
             SectionTitle("关于 Muse Hub")
-            Text("Muse Hub App 0.1.6 · Hub：${vm.store.baseUrl}", fontSize = 12.sp, color = TextSub)
+            Text("Muse Hub App 0.1.7 · Hub：${vm.store.baseUrl}", fontSize = 12.sp, color = TextSub)
             SectionTitle("帮助与反馈")
             Text("Token 在 Dedirock 服务器 /root/muse-hub/data/tokens.json 上取，一对一私下交给对应 Muse。连不上时先点「测试连接」，看是地址错、Token 无效还是 Hub 不通。", fontSize = 12.sp, color = TextSub)
             Spacer(Modifier.height(16.dp))
@@ -962,19 +991,27 @@ fun ManageView(vm: HubViewModel) {
 fun RenameDialog(vm: HubViewModel, agent: Agent, onClose: () -> Unit) {
     var name by remember { mutableStateOf(agent.name) }
     var role by remember { mutableStateOf(agent.role) }
+    var quota by remember { mutableStateOf(agent.quota) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("改成员名字", fontSize = 16.sp) },
+        title = { Text("改成员资料", fontSize = 16.sp) },
         text = {
             Column {
-                Text("成员 id 是 ${agent.id}，改不了；改的是显示的名字和说明，Token、任务、房间都不受影响。", fontSize = 12.sp, color = TextSub)
+                Text("成员 id 是 ${agent.id}，改不了；改的是显示的名字、说明和剩余额度，Token、任务、房间都不受影响。", fontSize = 12.sp, color = TextSub)
                 TextField(value = name, onValueChange = { name = it }, label = { Text("显示名字", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 TextField(value = role, onValueChange = { role = it }, label = { Text("说明", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                TextField(value = quota, onValueChange = { quota = it }, label = { Text("剩余额度（如 剩62% / 充足 / 已用完）", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                Text("当前：${quotaLabel(agent, System.currentTimeMillis())}。成员自己上报的额度会被这里的修改覆盖。", fontSize = 11.sp, color = TextSub, modifier = Modifier.padding(top = 4.dp))
             }
         },
         confirmButton = { Button(onClick = {
             if (name.isBlank()) { vm.setError("显示名字不能为空"); return@Button }
-            vm.updateAgent(agent.id, name.trim(), role.trim()) { ok -> if (ok) onClose() }
+            vm.updateAgent(agent.id, name.trim(), role.trim()) { ok ->
+                if (!ok) return@updateAgent
+                if (quota.trim() != agent.quota) {
+                    vm.updateQuota(agent.id, quota.trim()) { qok -> if (qok) onClose() }
+                } else onClose()
+            }
         }) { Text("保存", fontSize = 13.sp) } },
         dismissButton = { TextButton(onClick = onClose) { Text("取消", fontSize = 13.sp) } }
     )
