@@ -92,7 +92,7 @@ fun avatarInitial(agent: Agent): String {
 fun quotaState(agent: Agent, nowMillis: Long): String {
     val q = agent.quota.trim()
     if (q.isEmpty()) return "unknown"
-    if (q.contains("用完") || q.contains("没了") || q.contains("耗尽") || q.contains("0%")) return "empty"
+    if (q.contains("用完") || q.contains("没了") || q.contains("耗尽") || Regex("""(?<!\d)0%""").containsMatchIn(q)) return "empty"
     val updated = parseIsoMillis(agent.quotaUpdatedAt)
     if (updated > 0 && nowMillis - updated > 48L * 3600 * 1000) return "stale"
     return "ok"

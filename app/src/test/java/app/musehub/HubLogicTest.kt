@@ -68,6 +68,8 @@ class HubLogicTest {
         assertEquals("额度 剩62% · 3小时前", quotaLabel(ok, now))
         val empty = Agent("a", "甲", "", "已用完", "2026-12-17T02:00:00Z")
         assertEquals("empty", quotaState(empty, now))
+        assertEquals("empty", quotaState(Agent("a", "甲", "", "剩0%", "2026-12-17T02:00:00Z"), now))
+        assertEquals("ok", quotaState(Agent("a", "甲", "", "剩100%", "2026-12-17T02:00:00Z"), now))
         val stale = Agent("a", "甲", "", "剩10%", "2026-12-14T03:00:00Z")
         assertEquals("stale", quotaState(stale, now))
         assertEquals("额度 剩10% · 3天前", quotaLabel(stale, now))
